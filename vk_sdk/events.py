@@ -1,18 +1,21 @@
+class EventType:
+    ON = 1
+    ONCE = 2
 
 class Event(object):
     """Custom class for event handling"""
     callbacks = {}
 
-    def __init__(self, name, func, param="") -> None:
+    __slots__ = ("name", "func", "param")
+
+    def __init__(self, name, func, param=""):
         self.name = name
-        self.param = param
         self.func = func
-        callbacks = self.callbacks.get(name)
-        if callbacks is None:
-            Event.callbacks[name] = [self]
-        else:
-            Event.callbacks[name].append(self)
-        super().__init__()
+        self.param = param
+        Event.callbacks.setdefault(name, {})[self] = None
+
+    def __repr__(self):
+        return f"Event(name={self.name}, func={self.func}, param={self.param})"
 
 
 def on(name):
@@ -25,7 +28,7 @@ def on(name):
     :return: A function that takes a function as an argument.
     """
     def func_wrap(func):
-        Event(name, func, "on")
+        Event(name, func, EventType.ON)
     return func_wrap
 
 
@@ -38,14 +41,25 @@ def once(name):
     :return: A function that takes a function as an argument.
     """
     def func_wrap(func):
-        Event(name, func, "once")
+        Event(name, func, EventType.ONCE)
     return func_wrap
 
 
 def emit(name, *args, **kwargs):
     callbacks = Event.callbacks.get(name)
+    to_raise = []
     if callbacks is not None:
-        for iterable, callback in enumerate(callbacks):
-            callback.func(*args, **kwargs)
-            if callback.param == "once":
-                del Event.callbacks[name][iterable]
+        snapshot = list(callbacks)
+        for callback in snapshot:
+            if callback not in Event.callbacks[name]:
+                continue
+            if callback.param is EventType.ONCE and callback in Event.callbacks[name]:
+                del Event.callbacks[name][callback]
+            try:
+                callback.func(*args, **kwargs)
+            except Exception as e:
+                to_raise.append(e)
+
+    if to_raise:
+        raise ExceptionGroup(
+            "Exception(s) occurred in the callbacks", to_raise)

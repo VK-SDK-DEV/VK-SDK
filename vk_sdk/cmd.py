@@ -62,7 +62,8 @@ class CircularBuilder(object):
         return func_wrap
 
     def invalid_handler(self, botClass, name="default"):
-        (get := self.invalid_handlers.get(name)) and get(botClass)
+        (get := self.invalid_handlers.get(name)) and call_command(
+            get, botClass, botClass.args)
 
 
 class PanelsReturn(list):
@@ -102,7 +103,7 @@ class Panel(object):
     def find_panel(cls, name):
         return cls.panels.find(lambda it: name in it.get_all_names())
 
-    def __init__(self, name, aliases=None, circular: CircularBuilder or NoneType = None) -> None:
+    def __init__(self, name, aliases=None, circular: CircularBuilder | NoneType = None) -> None:
         if aliases is None:
             aliases = []
         self.name = name
@@ -115,6 +116,7 @@ class Panel(object):
     def enter(self):
         def func_wrap(func):
             self.enter_func = func
+            return func
         return func_wrap
 
     def run(self, botClass):
@@ -140,6 +142,7 @@ class Panel(object):
 
         def func_wrap(func):
             self.command_poll.append(Command(name, aliases, fixTypo, func))
+            return func
         return func_wrap
 
 
@@ -269,7 +272,8 @@ def execute_command(botClass):
                 botClass.text) or after_func.text_matchers.get("default")
             if isinstance(call, CodeType) and selected.locals:
                 waiter = waiters.find(lambda it: it.name == tmpAfterName)
-                call = eval(call, pickle.loads(selected.locals), waiter.module.__dict__)
+                call = eval(call, pickle.loads(selected.locals),
+                            waiter.module.__dict__)
             if call is not None:
                 doNotReset = call(botClass) if not selected.args else call(
                     botClass, selected.args)
